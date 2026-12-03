@@ -30,42 +30,45 @@ public class CartService {
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
 
+    public Cart getOrCreateCart(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                ));
 
-    // find existing cart or create new cart
-    public Cart getOrCreateCart(String email)
-    {
-        User user = userRepository.findByEmail(email).orElseThrow(()-> new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found"));
-
-        return cartRepository.findByUserId(user.getId()).orElseGet(()->{
-            Cart cart = new Cart();
-            cart.setUser(user);
-            return cartRepository.save(cart);
-        });
-    }
-
-    // view cart
-    @Transactional
-    public CartResponse getCart(String email)
-    {
-        Cart cart=getOrCreateCart(email);
-        return converrtCartToCartResponse(cart);
+        return cartRepository.findByUserId(user.getId())
+                .orElseGet(() -> {
+                    Cart cart = new Cart();
+                    cart.setUser(user);
+                    return cartRepository.save(cart);
+                });
     }
 
     @Transactional
-    public CartResponse addItem(String email, AddToCartRequest request)
-    {
-        Cart cart=getOrCreateCart(email);
-        Product product = productRepository.findById(request.getProductId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Product not found"));
+    public CartResponse getCart(String email) {
+        Cart cart = getOrCreateCart(email);
+        return convertCartToCartResponse(cart);
+    }
 
-        CartItem item = cartItemRepository.findByCartIdAndProductId(cart.getId(), product.getId()).orElse(null);
+    @Transactional
+    public CartResponse addItem(String email, AddToCartRequest request) {
+        Cart cart = getOrCreateCart(email);
 
-        if(item!=null)
-        {
-            item.setQuantity(item.getQuantity()+ request.getQuantity());
+        Product product = productRepository.findById(request.getProductId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product not found"
+                ));
+
+        CartItem item = cartItemRepository
+                .findByCartIdAndProductId(cart.getId(), product.getId())
+                .orElse(null);
+
+        if (item != null) {
+            item.setQuantity(item.getQuantity() + request.getQuantity());
             cartItemRepository.save(item);
-        }
-        else
-        {
+        } else {
             item = new CartItem();
             item.setProduct(product);
             item.setQuantity(request.getQuantity());
@@ -73,68 +76,83 @@ public class CartService {
             cartItemRepository.save(item);
         }
 
-        return converrtCartToCartResponse(cart);
+        return convertCartToCartResponse(cart);
     }
 
     @Transactional
-    public CartResponse updateQuantity(String email, Long productId, UpdateCartItemRequest request)
-    {
+    public CartResponse updateQuantity(
+            String email,
+            Long productId,
+            UpdateCartItemRequest request
+    ) {
         Cart cart = getOrCreateCart(email);
-        CartItem item = cartItemRepository.findByCartIdAndProductId(cart.getId(),productId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Product is not present in your cart"));
+
+        CartItem item = cartItemRepository
+                .findByCartIdAndProductId(cart.getId(), productId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product is not present in your cart"
+                ));
 
         item.setQuantity(request.getQuantity());
         cartItemRepository.save(item);
-        return  converrtCartToCartResponse(cart);
 
+        return convertCartToCartResponse(cart);
     }
 
     @Transactional
-    public CartResponse removeItem(String email, Long productId)
-    {
+    public CartResponse removeItem(String email, Long productId) {
         Cart cart = getOrCreateCart(email);
-        CartItem item = cartItemRepository.findByCartIdAndProductId(cart.getId(),productId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Product is not present in your cart"));
+
+        CartItem item = cartItemRepository
+                .findByCartIdAndProductId(cart.getId(), productId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product is not present in your cart"
+                ));
 
         cart.removeItem(item);
         cartRepository.save(cart);
-        return converrtCartToCartResponse(cart);
+
+        return convertCartToCartResponse(cart);
     }
 
-
     @Transactional
-    public CartResponse clearCart(String email)
-    {
+    public CartResponse clearCart(String email) {
         Cart cart = getOrCreateCart(email);
 
-        for(CartItem item :  new ArrayList<>(cart.getItems()))
-        {
+        for (CartItem item : new ArrayList<>(cart.getItems())) {
             cart.removeItem(item);
         }
 
         cartRepository.save(cart);
-        return converrtCartToCartResponse(cart);
+
+        return convertCartToCartResponse(cart);
     }
 
-
-
-    public CartResponse converrtCartToCartResponse(Cart cart)
-    {
+    public CartResponse convertCartToCartResponse(Cart cart) {
         List<CartItemResponse> items = new ArrayList<>();
-        double totalAmount=0.0;
+        double totalAmount = 0.0;
 
-        for(CartItem item : cart.getItems())
-        {
+        for (CartItem item : cart.getItems()) {
             Product product = item.getProduct();
-            double unitPrice = product.getId();
-            Integer quantity = item.getQuantity();
-            double lineTotal = unitPrice*quantity;
 
-            CartItemResponse response = new CartItemResponse(product.getId(), product.getName(), unitPrice,quantity,lineTotal);
+            double unitPrice = product.getPrice();
+            Integer quantity = item.getQuantity();
+            double lineTotal = unitPrice * quantity;
+
+            CartItemResponse response = new CartItemResponse(
+                    product.getId(),
+                    product.getName(),
+                    unitPrice,
+                    quantity,
+                    lineTotal
+            );
+
             items.add(response);
-            totalAmount+=lineTotal;
+            totalAmount += lineTotal;
         }
 
-        return new CartResponse(cart.getId(),items,totalAmount);
+        return new CartResponse(cart.getId(), items, totalAmount);
     }
-
-
 }
